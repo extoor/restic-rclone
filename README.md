@@ -64,6 +64,8 @@ The entrypoint is `restic`; for a script use `--entrypoint sh`. Writable paths: 
 New upstream release: set version, commit and `REVISION` in `upstream.env`, run `./fetch-upstream.sh`, add a CHANGELOG
 entry, push.
 
+Privacy policy: [PRIVACY.md](PRIVACY.md).
+
 ## License
 
 The files of this repository: MIT ([LICENSE](LICENSE)). restic: BSD-2-Clause ([license](upstream/restic/LICENSE)),

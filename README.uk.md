@@ -64,6 +64,8 @@ RCLONE_CONFIG_GDRIVE_TOKEN=<token JSON of `rclone authorize`>
 Новий офіційний реліз: вкажіть версію, коміт і `REVISION` в `upstream.env`, запустіть `./fetch-upstream.sh`, додайте
 запис у CHANGELOG, зробіть push.
 
+Політика конфіденційності: [PRIVACY.uk.md](PRIVACY.uk.md).
+
 ## Ліцензія
 
 Файли цього репозиторію: MIT ([LICENSE](LICENSE)). restic: BSD-2-Clause ([ліцензія](upstream/restic/LICENSE)), rclone:
