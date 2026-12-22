@@ -1,0 +1,13 @@
+# Go and Alpine base images (Dockerfile FROM, pinned by digest) and the GitHub Actions. Non-major updates are merged by
+# image.yml once the test passes. Not watched here: the dependency versions of overrides/ (scan.yml fails on a new
+# finding, then raise the line) and new upstream releases (.github/workflows/upstream.yml).
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

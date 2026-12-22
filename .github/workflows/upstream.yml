@@ -1,0 +1,43 @@
+# Daily check for new restic and rclone releases upstream. Fails (red badge, notice with the steps) when the latest
+# release is newer than the version in upstream.env: the bump is done by hand, because upstream's image files may have
+# changed (fetch-upstream.sh compares them with upstream/) and lines of overrides/ may have become obsolete
+# (apply-overrides.sh fails on those).
+name: upstream
+
+on:
+  schedule:
+    - cron: '7 6 * * *'   # daily 06:07 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Latest upstream release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          eval "$(./release-tag.sh)"
+          rc=0
+          # check <name> <built version>
+          check() {
+            local latest
+            latest=$(gh release view -R "$1/$1" --json tagName -q .tagName)
+            latest=${latest#v}
+            echo "$1 built: $2, upstream latest: $latest"
+            if [ "$latest" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
+              echo "::error title=new $1 release::$latest is out (built: $2). Read its notes, set its version, commit (git ls-remote --tags https://github.com/$1/$1.git 'v$latest^{}') and REVISION in upstream.env, run ./fetch-upstream.sh, drop obsolete lines of overrides/, add a CHANGELOG entry, push."
+              rc=1
+            fi
+          }
+          check restic "$restic"
+          check rclone "$rclone"
+          exit "$rc"

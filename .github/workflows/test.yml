@@ -1,0 +1,74 @@
+# Reusable test of the image (called by image.yml): fetch the upstream releases of upstream.env, build for linux/amd64
+# into the runner's Docker, scan it with trivy (any HIGH or CRITICAL finding fails), check user and versions, then run
+# it hardened as it is deployed (read-only, 65532, no capabilities, no network): a backup, `restic copy` into a second
+# repository through restic's rclone backend, a restore from there, compared with the source. Nothing is pushed here.
+name: test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: restic-rclone:test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Upstream sources (upstream.env)
+        id: release
+        run: |
+          ./fetch-upstream.sh
+          ./release-tag.sh | tee -a "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Test build (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          pull: true
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: RCLONE_VERSION=${{ steps.release.outputs.rclone }}
+      - name: trivy (HIGH, CRITICAL, fixed or not)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret --no-progress "$IMAGE"
+      - name: User 65532:65532, versions
+        env:
+          RESTIC: ${{ steps.release.outputs.restic }}
+          RCLONE: ${{ steps.release.outputs.rclone }}
+        run: |
+          test "$(docker image inspect -f '{{.Config.User}}' "$IMAGE")" = 65532:65532
+          docker run --rm "$IMAGE" version | tee /dev/stderr | grep -qF "restic $RESTIC "
+          docker run --rm --entrypoint rclone "$IMAGE" version | tee /dev/stderr | grep -qxF "rclone v$RCLONE"
+      - name: Hardened run (backup, copy through rclone, restore)
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'EOF'
+          set -eu
+          mkdir /tmp/src
+          head -c 3000000 /dev/urandom > /tmp/src/random
+          echo text > /tmp/src/text
+          export RESTIC_PASSWORD=second RESTIC_FROM_PASSWORD=first RESTIC_CACHE_DIR=/tmp/cache
+          export RCLONE_CONFIG=/tmp/rclone.conf RCLONE_CONFIG_DST_TYPE=local
+          first=/tmp/first second=rclone:dst:/tmp/second
+          RESTIC_PASSWORD=first restic -r "$first" init
+          RESTIC_PASSWORD=first restic -r "$first" backup /tmp/src
+          restic -r "$second" init --from-repo "$first" --copy-chunker-params
+          restic -r "$second" copy --from-repo "$first"
+          restic -r "$second" check --read-data
+          restic -r "$second" snapshots --json | jq -e 'length == 1'
+          restic -r "$second" restore latest --target /tmp/out
+          cmp /tmp/src/random /tmp/out/tmp/src/random
+          cmp /tmp/src/text /tmp/out/tmp/src/text
+          echo "restored equal to the source"
+          EOF
+          docker run --rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges \
+            --memory 512m --pids-limit 256 --tmpfs /tmp:size=128m,mode=1777 \
+            -v "$RUNNER_TEMP/run.sh:/run.sh:ro" --entrypoint sh "$IMAGE" /run.sh

@@ -1,0 +1,4 @@
+# Dependency versions forced over the go.mod of rclone (apply-overrides.sh): one `<module> <version>` per line, `#` starts
+# a comment. Keep a line only while upstream's go.mod is older; the build fails on an obsolete one: delete it then.
+# upstream has v0.62.0: CVE-2026-97044 (HIGH), fixed in v0.64.0
+golang.org/x/net v0.64.0
